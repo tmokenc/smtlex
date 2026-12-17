@@ -23,6 +23,8 @@ for (_, command) in script.commands() {
 
 The terms that a term holds have smaller ids, so a pass over `script.terms()` meets them first. One vector indexed by the ids then maps a script into your own types.
 
+The [examples](examples) print the S-expressions of a text as a tree (`sexps`), list the commands of a script with the signatures they declare (`script`), and evaluate assertions over literals in one bottom-up pass (`eval`). Run one with `cargo run --example eval`, optionally followed by `-- file.smt2`.
+
 ## License
 
 GPL-3.0
