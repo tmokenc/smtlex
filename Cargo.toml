@@ -1,6 +1,6 @@
 [package]
 name = "smtlex"
-version = "0.1.0"
+version = "0.1.1"
 description = "Reads SMT-LIB 2.6 text into S-expressions without recursion"
 edition = "2024"
 rust-version = "1.100"
