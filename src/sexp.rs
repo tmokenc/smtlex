@@ -8,21 +8,10 @@ use crate::error::{Error, Problem};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct NodeId(u32);
 
-impl From<usize> for NodeId {
-    fn from(index: usize) -> NodeId {
-        NodeId(narrow(index))
-    }
-}
-
-impl From<NodeId> for usize {
-    fn from(id: NodeId) -> usize {
-        id.0 as usize
-    }
-}
+id!(NodeId);
 
 /// The kind of an atom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum Atom {
     /// A numeral such as `42`.
     Numeral,
@@ -40,6 +29,13 @@ pub enum Atom {
     QuotedSymbol,
     /// A keyword such as `:status`.
     Keyword,
+}
+
+/// A list or an atom of [`Sexps`], read in one lookup.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Sexp<'s, 't> {
+    List(&'s [NodeId]),
+    Atom(Atom, &'t str),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -148,11 +144,9 @@ impl<'t> Sexps<'t> {
     /// The items of a list, or `None` for an atom.
     #[must_use]
     pub fn list(&self, id: NodeId) -> Option<&[NodeId]> {
-        match self.nodes[id].kind {
-            Kind::List { first, len } => {
-                Some(&self.children[first as usize..first as usize + len as usize])
-            }
-            Kind::Atom { .. } => None,
+        match self.get(id) {
+            Sexp::List(items) => Some(items),
+            Sexp::Atom(..) => None,
         }
     }
 
@@ -160,18 +154,29 @@ impl<'t> Sexps<'t> {
     /// quoted symbol is without its bars, and that of a string is as written.
     #[must_use]
     pub fn atom(&self, id: NodeId) -> Option<(Atom, &'t str)> {
+        match self.get(id) {
+            Sexp::Atom(atom, text) => Some((atom, text)),
+            Sexp::List(_) => None,
+        }
+    }
+
+    pub(crate) fn get(&self, id: NodeId) -> Sexp<'_, 't> {
         let node = self.nodes[id];
-        let Kind::Atom { atom, end } = node.kind else {
-            return None;
-        };
 
-        let span = if atom == Atom::QuotedSymbol {
-            node.start as usize + 1..end as usize - 1
-        } else {
-            node.start as usize..end as usize
-        };
+        match node.kind {
+            Kind::List { first, len } => {
+                Sexp::List(&self.children[first as usize..first as usize + len as usize])
+            }
+            Kind::Atom { atom, end } => {
+                let span = if atom == Atom::QuotedSymbol {
+                    node.start as usize + 1..end as usize - 1
+                } else {
+                    node.start as usize..end as usize
+                };
 
-        Some((atom, &self.text[span]))
+                Sexp::Atom(atom, &self.text[span])
+            }
+        }
     }
 
     /// The text of a plain or quoted symbol.
@@ -215,7 +220,7 @@ struct OpenList {
 }
 
 /// A count or offset below 4 GiB, as the text is.
-fn narrow(value: usize) -> u32 {
+pub(crate) fn narrow(value: usize) -> u32 {
     u32::try_from(value).expect("offsets and counts stay below the length of the text")
 }
 
